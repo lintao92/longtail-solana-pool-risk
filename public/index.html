@@ -1,0 +1,85 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LongTail — Solana Pool Risk & LP Planner</title>
+<style>
+:root{--bg:#050807;--panel:#0b100e;--line:#1d2a24;--txt:#e8f2ec;--mut:#8aa598;--acc:#35e0a1;--warn:#ffb454;--bad:#ff6b6b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+header{padding:28px 32px 10px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+h1{margin:0;font-size:30px;letter-spacing:-.02em}h1 span{color:var(--acc)}.sub{color:var(--mut);max-width:720px}
+main{padding:16px 32px 40px;display:grid;grid-template-columns:1.7fr 1fr;gap:18px}@media(max-width:900px){main{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.controls{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+input,select,button{background:#0e1713;color:var(--txt);border:1px solid var(--line);border-radius:9px;padding:9px 12px}
+button{cursor:pointer}button.primary{background:var(--acc);color:#04241a;border:0;font-weight:700}
+table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{color:var(--mut);font-weight:600}td:first-child,th:first-child{text-align:left}tbody tr{cursor:pointer}tbody tr:hover,tbody tr.sel{background:#10201a}
+.badge{padding:2px 9px;border-radius:99px;font-size:12px;font-weight:700}.LOW{background:#123c2c;color:var(--acc)}.MEDIUM{background:#3d2c10;color:var(--warn)}.HIGH{background:#3d1717;color:var(--bad)}.EXTREME{background:#ff6b6b;color:#2b0505}
+.pos{color:var(--acc)}.neg{color:var(--bad)}.mut{color:var(--mut);font-size:12.5px}
+label{display:block;color:var(--mut);font-size:13px;margin:12px 0 5px}label+input,label+select{width:100%}
+input[type=range]{width:100%;padding:0}.big{font-size:26px;font-weight:800}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.stat{background:#0e1713;border:1px solid var(--line);border-radius:10px;padding:10px}
+footer{padding:0 32px 30px;color:var(--mut);font-size:13px}a{color:var(--acc)}
+</style></head><body>
+<header><div><h1>Long<span>Tail</span></h1><div class="sub">Solana long-tail pool risk &amp; LP planner. Evidence before liquidity: reserve depth, volume churn, volatility and pool age scored into one tier, then an LP range + impermanent-loss plan for the pool you pick.</div></div>
+<div><button id="walletBtn" class="primary">Connect wallet (read-only)</button><div class="mut" id="walletOut" style="margin-top:8px;text-align:right">No wallet connected. Read-only, never signs.</div></div></header>
+<main>
+<section class="card"><div class="controls">
+<input id="q" placeholder="Search pool / DEX…" style="flex:1;min-width:160px">
+<select id="tier"><option value="">All risk tiers</option><option>LOW</option><option>MEDIUM</option><option>HIGH</option><option>EXTREME</option></select>
+<select id="sort"><option value="vol24">Sort: 24h volume</option><option value="reserve">Sort: liquidity</option><option value="score">Sort: risk score</option><option value="ageH">Sort: age</option></select>
+<span class="mut" id="meta"></span></div>
+<div style="overflow:auto"><table><thead><tr><th>Pool</th><th>Risk</th><th>Liquidity</th><th>Vol 24h</th><th>Vol/Liq</th><th>Δ1h</th><th>Δ24h</th><th>Age</th><th>Traders</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p class="mut">Risk score (0–100, higher = riskier): liquidity depth 35 · volume/liquidity churn 25 · |Δ1h|+|Δ6h| volatility 25 · pool age 15. Tiers: &lt;35 LOW, &lt;55 MEDIUM, &lt;75 HIGH, else EXTREME. A screening aid, not financial advice.</p></section>
+<aside class="card"><h2 style="margin-top:0">LP planner</h2><div id="selName" class="big">Pick a pool</div><div class="mut" id="selMeta"></div>
+<label>Capital (USD)</label><input id="cap" type="number" value="1000" min="10">
+<label>Range width ± <span id="rwv">25</span>%</label><input id="rw" type="range" min="5" max="90" value="25">
+<label>Assumed fee APR if in range (%)</label><input id="apr" type="number" value="120" min="0">
+<div class="grid2" style="margin-top:14px">
+<div class="stat"><div class="mut">Range low / high</div><b id="range">—</b></div>
+<div class="stat"><div class="mut">Est. fees / day in range</div><b id="fees">—</b></div>
+<div class="stat"><div class="mut">IL if price +50%</div><b id="ilUp">—</b></div>
+<div class="stat"><div class="mut">IL if price −50%</div><b id="ilDn">—</b></div></div>
+<p class="mut">IL vs holding, full-range formula 2√r/(1+r)−1. Concentrated ranges amplify both fees and IL; out-of-range positions earn nothing. Check the tier before the APR.</p>
+<h3>Wallet lens</h3><label>Solana address (read-only)</label><input id="addr" placeholder="Paste address to check SOL balance">
+<button id="addrBtn" style="margin-top:10px">Check balance via Solana RPC</button><div class="mut" id="addrOut" style="margin-top:8px"></div></aside>
+</main>
+<footer>Market &amp; onchain data powered by <a href="https://www.coingecko.com/en/api">CoinGecko API</a> (onchain Solana trending + new pools). Solana balance via public JSON-RPC. Built for Superteam × CoinGecko Long Tail hackathon. Not financial advice.</footer>
+<script>
+let pools=[],sel=null;
+const $=id=>document.getElementById(id),fmt=n=>n>=1e6?'$'+(n/1e6).toFixed(2)+'M':n>=1e3?'$'+(n/1e3).toFixed(1)+'K':'$'+n.toFixed(0);
+function score(p){const liq=p.reserve<5e3?35:p.reserve<25e3?28:p.reserve<1e5?20:p.reserve<5e5?12:5;
+ const churn=Math.min(25,(p.vol24/Math.max(p.reserve,1))*4);
+ const vol=Math.min(25,(Math.abs(p.chg1)+Math.abs(p.chg6)/3)/4);
+ const ageH=(Date.now()-new Date(p.created))/36e5; const age=ageH<2?15:ageH<24?11:ageH<168?7:ageH<720?3:0;
+ return{score:Math.round(liq+churn+vol+age),ageH};}
+const tier=s=>s<35?'LOW':s<55?'MEDIUM':s<75?'HIGH':'EXTREME';
+function render(){const q=$('q').value.toLowerCase(),t=$('tier').value,s=$('sort').value;
+ let list=pools.filter(p=>(p.name+' '+p.dex).toLowerCase().includes(q)&&(!t||p.tier===t)).sort((a,b)=>b[s]-a[s]);
+ $('rows').innerHTML=list.map(p=>`<tr data-a="${p.address}" class="${sel&&sel.address===p.address?'sel':''}">
+ <td><b>${p.name}</b><div class="mut">${p.dex||'Solana DEX'} · ${p.address.slice(0,6)}…</div></td>
+ <td><span class="badge ${p.tier}">${p.tier} ${p.score}</span></td><td>${fmt(p.reserve)}</td><td>${fmt(p.vol24)}</td>
+ <td>${(p.vol24/Math.max(p.reserve,1)).toFixed(1)}×</td>
+ <td class="${p.chg1>=0?'pos':'neg'}">${p.chg1.toFixed(1)}%</td><td class="${p.chg24>=0?'pos':'neg'}">${p.chg24.toFixed(0)}%</td>
+ <td>${p.ageH<48?p.ageH.toFixed(0)+'h':(p.ageH/24).toFixed(0)+'d'}</td><td>${p.traders24.toLocaleString()}</td></tr>`).join('');
+ document.querySelectorAll('#rows tr').forEach(tr=>tr.onclick=()=>{sel=pools.find(p=>p.address===tr.dataset.a);plan();render();});}
+function plan(){if(!sel)return;$('selName').textContent=sel.name;
+ $('selMeta').textContent=`${sel.dex} · ${sel.tier} risk ${sel.score}/100 · liquidity ${fmt(sel.reserve)} · price $${sel.price.toPrecision(3)}`;
+ const cap=+$('cap').value||0,w=+$('rw').value;$('rwv').textContent=w;
+ $('range').textContent='$'+(sel.price*(1-w/100)).toPrecision(3)+' – $'+(sel.price*(1+w/100)).toPrecision(3);
+ $('fees').textContent='$'+(cap*(+$('apr').value||0)/100/365).toFixed(2);
+ const il=r=>(2*Math.sqrt(r)/(1+r)-1)*100;
+ $('ilUp').textContent=il(1.5).toFixed(2)+'%  ($'+(cap*il(1.5)/100).toFixed(0)+')';
+ $('ilDn').textContent=il(0.5).toFixed(2)+'%  ($'+(cap*il(0.5)/100).toFixed(0)+')';}
+['q','tier','sort'].forEach(id=>$(id).oninput=render);['cap','rw','apr'].forEach(id=>$(id).oninput=plan);
+fetch('/api/pools').then(r=>r.json()).then(d=>{pools=d.pools.map(p=>({...p,...score(p)}));pools.forEach(p=>p.tier=tier(p.score));
+ $('meta').textContent=(d.live?'Live · ':'Snapshot · ')+new Date(d.captured_at).toLocaleString()+' · '+pools.length+' pools';
+ sel=pools[0];render();plan();});
+async function balance(addr){const r=await fetch('https://api.mainnet-beta.solana.com',{method:'POST',headers:{'content-type':'application/json'},
+ body:JSON.stringify({jsonrpc:'2.0',id:1,method:'getBalance',params:[addr]})});const j=await r.json();
+ if(j.error)throw new Error(j.error.message);return j.result.value/1e9;}
+$('addrBtn').onclick=async()=>{try{$('addrOut').textContent=(await balance($('addr').value.trim())).toFixed(4)+' SOL';}
+ catch(e){$('addrOut').textContent='RPC error: '+e.message;}};
+$('walletBtn').onclick=async()=>{const s=window.solana;if(!s){$('walletOut').textContent='No Solana wallet detected. Paste an address in Wallet lens instead.';return;}
+ try{const r=await s.connect({onlyIfTrusted:false});const a=r.publicKey.toString();
+  $('walletOut').textContent=a.slice(0,6)+'…'+a.slice(-4)+' · '+(await balance(a)).toFixed(4)+' SOL (read-only)';}
+ catch(e){$('walletOut').textContent='Wallet connect declined.';}};
+</script></body></html>
